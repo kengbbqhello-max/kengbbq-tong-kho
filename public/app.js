@@ -168,7 +168,7 @@ const PAGE_ROLES = {
 };
 const HOME_PAGE = { admin: '/dashboard', kho: '/san-pham', nhan_vien: '/ban-hang' };
 export const BRAND = 'TỔNG KHO';
-const brandHtml = `<a class="brand" href="/"><img src="/logo.png" alt="Logo Kẻng BBQ"><span><b>${BRAND}</b><small>Kẻng BBQ · Hệ thống lẩu nướng</small></span></a>`;
+const brandHtml = `<a class="brand" href="/"><img src="/logo.png" width="46" height="46" alt="Logo Kẻng BBQ"><span><b>${BRAND}</b><small>Kẻng BBQ · Hệ thống lẩu nướng</small></span></a>`;
 const initials = n => String(n || '?').trim().split(/\s+/).slice(-1)[0][0]?.toUpperCase() || '?';
 
 // Vẽ khung trang theo quyền: đọc sessionStorage('me:v1') tức thì (0ms), xác thực lại ngầm với /api/auth/me.

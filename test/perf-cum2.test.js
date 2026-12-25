@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { newEnv, ADMIN_PASSWORD } from './cloud-harness.js';
-import { ensureLot } from '../src/cloud/core.js';
+import { ensureLot, applyOrderStock, insertOrder } from '../src/cloud/core.js';
 
 let env;
 before(async () => { env = await newEnv(); });
@@ -71,4 +71,50 @@ test('Cụm 2 Kho Tổng: remember=false không gắn Max-Age trên cả sid & s
     env.db.all = origAll;
     env.db.get = origGet;
   }
+});
+
+
+test('Gói C Kho Tổng: /api/auth/session trả 200 không lỗi 401 & applyOrderStock batch <= 6q cho đơn nhiều món', async () => {
+  const anon = await env.fetch(env.base + '/api/auth/session');
+  assert.equal(anon.status, 200);
+  assert.deepEqual(await anon.json(), { authenticated: false, user: null });
+
+  const login = await env.fetch(env.base + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
+  });
+  const sidC = login.headers.getSetCookie().find(c => c.startsWith('sid=')).split(';')[0];
+  const authed = await env.fetch(env.base + '/api/auth/session', { headers: { Cookie: sidC } });
+  assert.equal(authed.status, 200);
+  const aData = await authed.json();
+  assert.equal(aData.authenticated, true);
+  assert.equal(aData.user.username, 'admin');
+
+  // Tạo 5 sản phẩm có tồn + lô, tạo đơn 5 món rồi đo số query trong applyOrderStock
+  const lines = [];
+  for (let i = 1; i <= 5; i++) {
+    const r = await env.fetch(env.base + '/api/products', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: sidC },
+      body: JSON.stringify({ sku: `BATCH${i}`, name: `Món batch ${i}`, unit: 'kg', price: 100000, cost: 60000, low_stock: 2 }),
+    });
+    const p = await r.json();
+    await env.db.run('UPDATE products SET stock = 10 WHERE id = ?', p.id);
+    await ensureLot(env.db, p.id, 10, '2026-12-20');
+    lines.push({ id: p.id, name: p.name, sku: p.sku, price: 100000, cost: 60000, qty: 2.5 });
+  }
+  const orderId = await insertOrder(env.db, { channel: 'online', status: 'da_xac_nhan', lines, total: 1250000, customer: { name: 'CN Test' } });
+
+  let qCount = 0;
+  const origAll = env.db.all.bind(env.db), origGet = env.db.get.bind(env.db), origRun = env.db.run.bind(env.db);
+  env.db.all = (...a) => { qCount++; return origAll(...a); };
+  env.db.get = (...a) => { qCount++; return origGet(...a); };
+  env.db.run = (...a) => { qCount++; return origRun(...a); };
+  try {
+    await applyOrderStock(env.db, orderId, -1, 'don_online', 1);
+    assert.ok(qCount <= 6, `applyOrderStock batch cho 5 món phải <= 6q, thực tế ${qCount}q`);
+  } finally {
+    env.db.all = origAll; env.db.get = origGet; env.db.run = origRun;
+  }
+  const rem = await env.db.all("SELECT stock FROM products WHERE sku LIKE 'BATCH%' ORDER BY sku");
+  assert.deepEqual(rem.map(r => Number(r.stock)), [7.5, 7.5, 7.5, 7.5, 7.5]);
 });

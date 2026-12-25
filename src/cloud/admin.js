@@ -94,16 +94,20 @@ async function payDebt(db, kind, docs, amount, { note = '', userId }) {
 // Kiểm tra dòng trả hàng: [{product_id, qty}] so với các dòng của chứng từ (rows có id, product_id, qty, price).
 async function returnLines(db, items, rows) {
   if (!Array.isArray(items)) throw new HttpError(400, 'Chọn sản phẩm cần trả');
+  const wanted = items.filter(i => Number(i.qty) > 0).map(i => ({
+    productId: int(i.product_id, 'Sản phẩm', 1),
+    qty: dec(i.qty, 'Số lượng trả', 0.1, 1e6),
+  }));
+  if (!wanted.length) throw new HttpError(400, 'Nhập số lượng trả cho ít nhất 1 sản phẩm');
+  const nameMap = new Map((await db.all('SELECT id, name FROM products WHERE id = ANY(?::int[])', wanted.map(w => w.productId))).map(p => [p.id, p.name]));
   const lines = [];
-  for (const i of items.filter(i => Number(i.qty) > 0)) {
-    const productId = int(i.product_id, 'Sản phẩm', 1), qty = dec(i.qty, 'Số lượng trả', 0.1, 1e6);
+  for (const { productId, qty } of wanted) {
     const row = rows.find(r => r.product_id === productId);
     if (!row) throw new HttpError(400, 'Sản phẩm không có trong chứng từ');
-    const name = (await db.get('SELECT name FROM products WHERE id = ?', productId)).name;
+    const name = nameMap.get(productId) || '';
     if (qty > row.qty) throw new HttpError(400, `Chỉ trả được tối đa ${row.qty} ${name}`);
     lines.push({ product_id: productId, qty, price: row.price, row, name });
   }
-  if (!lines.length) throw new HttpError(400, 'Nhập số lượng trả cho ít nhất 1 sản phẩm');
   return lines;
 }
 

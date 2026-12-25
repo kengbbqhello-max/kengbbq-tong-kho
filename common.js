@@ -96,6 +96,9 @@ export function setupAuth(app, db, { cookie, roles, rememberDays, home, wrongApp
   });
 
   app.get('/api/auth/me', need(), (req, res) => res.json({ user: req.user, home: home(req.user.role) }));
+  app.get('/api/auth/session', (req, res) => req.user
+    ? res.json({ authenticated: true, user: req.user, home: home(req.user.role) })
+    : res.json({ authenticated: false, user: null }));
 
   app.post('/api/auth/password', need(), (req, res) => {
     const b = req.body ?? {};

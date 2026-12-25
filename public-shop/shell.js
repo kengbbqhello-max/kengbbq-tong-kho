@@ -15,7 +15,7 @@ const ITEMS = [ // [đường dẫn, biểu tượng, tên, mã màn hình]
 // Vẽ thanh trên (vào #sbar) và thanh tab dưới; gọi lại khi đổi màn hình hoặc giỏ hàng thay đổi.
 export function renderNav(active) {
   const n = cartCount(), badge = n ? `<span class="count">${n > 999 ? '999+' : fmtN(n)}</span>` : '';
-  $('#sbar').innerHTML = `<a class="brand" href="/"><img src="/logo.png" alt="Logo Kẻng BBQ"><span><b>${SHOP_NAME}</b><small>Kẻng BBQ · đặt hàng từ tổng kho</small></span></a>
+  $('#sbar').innerHTML = `<a class="brand" href="/"><img src="/logo.png" width="46" height="46" alt="Logo Kẻng BBQ"><span><b>${SHOP_NAME}</b><small>Kẻng BBQ · đặt hàng từ tổng kho</small></span></a>
     <nav class="s-nav" aria-label="Menu">
       ${ITEMS.filter(i => i[3] !== 'cart').map(([href, , label, key]) => `<a href="${href}" class="${key === active ? 'on' : ''}">${label}</a>`).join('')}
       <a href="/#cart" class="cart-link">${ic('cart')} Giỏ hàng ${badge}</a>

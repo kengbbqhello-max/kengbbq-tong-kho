@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Đăng nhập · CHI NHÁNH ORDER</title>
+<meta name="description" content="Hệ thống đặt hàng từ tổng kho dành cho chi nhánh Kẻng BBQ.">
+<meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/logo.png">
 <link rel="preload" as="font" type="font/woff2" href="/fonts/plus-jakarta-sans-vietnamese-wght-normal.woff2" crossorigin><link rel="preload" as="font" type="font/woff2" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" crossorigin>
+<link rel="modulepreload" href="/app.js"><link rel="modulepreload" href="/icons.js">
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/shop.css">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/logo.png"><meta name="theme-color" content="#150f0b">
 </head>
 <body class="auth shop">
 <section class="auth-hero">
-  <img src="/logo.png" alt="Logo Kẻng BBQ — Hệ thống lẩu nướng">
+  <img src="/logo.png" width="46" height="46" alt="Logo Kẻng BBQ — Hệ thống lẩu nướng">
   <div class="name">CHI NHÁNH ORDER</div>
   <div class="sub">Kẻng BBQ · đặt hàng từ tổng kho, đăng nhập một lần, lần sau vào thẳng</div>
   <ul><li>🛒 Chọn hàng theo phân loại, đặt bao nhiêu cũng được</li><li>🚚 Theo dõi đơn: xác nhận, đang giao, đã giao</li><li>💵 Thanh toán khi nhận hàng</li></ul>
@@ -28,7 +31,7 @@
 </section>
 <script type="module">
 import { $, api, toast } from '/app.js';
-if (Date.now() - Number(sessionStorage.getItem('shop:401') || 0) >= 5000) fetch('/api/shop/me').then(r => { if (r.ok) { try { localStorage.setItem('shop:in', '1'); } catch {} location.replace('/'); } }).catch(() => {});
+if (Date.now() - Number(sessionStorage.getItem('shop:401') || 0) >= 5000) fetch('/api/auth/session').then(r => r.ok ? r.json() : null).then(d => { if (d?.authenticated) { try { localStorage.setItem('shop:in', '1'); } catch {} location.replace('/'); } }).catch(() => {});
 $('#u').value = localStorage.getItem('lastUser') || '';
 if ($('#u').value) $('#p').focus();
 $('#f').onsubmit = async e => {

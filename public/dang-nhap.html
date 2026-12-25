@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Đăng nhập · TỔNG KHO</title>
+<meta name="description" content="Hệ thống quản trị tổng kho, bán hàng, đơn hàng và tồn kho nội bộ Kẻng BBQ.">
+<meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/logo.png"><!--pwa--><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Kho Tổng"><!--/pwa-->
 <meta name="theme-color" content="#47382b">
 <link rel="preload" as="font" type="font/woff2" href="/fonts/plus-jakarta-sans-vietnamese-wght-normal.woff2" crossorigin><link rel="preload" as="font" type="font/woff2" href="/fonts/plus-jakarta-sans-latin-wght-normal.woff2" crossorigin>
+<link rel="modulepreload" href="/app.js"><link rel="modulepreload" href="/icons.js">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="auth">
 <section class="auth-hero">
-  <img src="/logo.png" alt="Logo Kẻng BBQ — Hệ thống lẩu nướng">
+  <img src="/logo.png" width="46" height="46" alt="Logo Kẻng BBQ — Hệ thống lẩu nướng">
   <div class="name">TỔNG KHO</div>
   <div class="sub">Kẻng BBQ · quản lý kho, nhập hàng, bán hàng và đơn của các chi nhánh</div>
   <ul><li>📦 Kho theo lô, nhập trước xuất trước</li><li>🧾 Bán tại quầy, quét mã bằng điện thoại</li><li>📊 Doanh thu, công nợ, cảnh báo hết hàng</li></ul>
@@ -28,8 +31,8 @@
 import { $, api, toast } from '/app.js';
 sessionStorage.removeItem('me:v1');
 Object.keys(localStorage).filter(k => k.startsWith('swr:')).forEach(k => localStorage.removeItem(k)); // đăng xuất thì bỏ số liệu đã nhớ
-fetch('/api/auth/me').then(r => r.ok ? r.json() : null).then(d => {
-  if (d?.home) { try { sessionStorage.setItem('me:v1', JSON.stringify(d)); } catch {} location.replace(d.home.replace(/\.html$/, '')); }
+fetch('/api/auth/session').then(r => r.ok ? r.json() : null).then(d => {
+  if (d?.authenticated && d.home) { try { sessionStorage.setItem('me:v1', JSON.stringify({ user: d.user, home: d.home })); } catch {} location.replace(d.home.replace(/\.html$/, '')); }
 }).catch(() => {});
 $('#f').onsubmit = async e => {
   e.preventDefault();

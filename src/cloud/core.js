@@ -46,10 +46,47 @@ async function takeFromLots(db, productId, stock, need, preferLotId) {
   return first;
 }
 
-// Trừ (sign = -1) hoặc hoàn (sign = +1) kho cho cả đơn theo số lượng giao thực tế.
+// Trừ (sign = -1) hoặc hoàn (sign = +1) kho cho cả đơn theo số lượng giao thực tế (batch SQL: 4–5 query cố định thay vì N+1).
 export async function applyOrderStock(db, orderId, sign, reason, userId) {
   const rows = await db.all('SELECT product_id, SUM(qty) AS qty FROM order_items WHERE order_id = ? GROUP BY product_id HAVING SUM(qty) > 0 ORDER BY product_id', orderId);
-  for (const r of rows) await moveStock(db, r.product_id, r3(sign * r.qty), reason, { orderId, userId });
+  if (!rows.length) return;
+  const pids = rows.map(r => r.product_id);
+  const prods = await db.all('SELECT id, stock, name, cost FROM products WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE', pids);
+  const pMap = new Map(prods.map(p => [p.id, p]));
+  const items = [];
+  for (const r of rows) {
+    const p = pMap.get(r.product_id);
+    if (!p) throw new HttpError(400, 'Sản phẩm không tồn tại');
+    const delta = r3(sign * r.qty), balance = r3(p.stock + delta);
+    if (balance < 0) throw new HttpError(409, `Không đủ hàng: ${p.name} (còn ${p.stock})`);
+    items.push({ pid: r.product_id, stock: p.stock, delta, balance, cost: p.cost, lotId: null });
+  }
+  if (sign < 0) {
+    const allLots = await db.all('SELECT id, product_id, qty_left FROM product_lots WHERE product_id = ANY(?::int[]) AND qty_left > 0 ORDER BY product_id, received_date, id', pids);
+    const lotsByPid = new Map();
+    for (const l of allLots) (lotsByPid.get(l.product_id) || lotsByPid.set(l.product_id, []).get(l.product_id)).push(l);
+    const lotIds = [], lotDeds = [];
+    for (const it of items) {
+      const lots = lotsByPid.get(it.pid) || [];
+      const unlotted = r3(it.stock - lots.reduce((s, l) => s + l.qty_left, 0));
+      let need = r3(-it.delta - Math.min(-it.delta, Math.max(0, unlotted)));
+      for (const l of lots) {
+        if (need <= 0) break;
+        const n = Math.min(need, l.qty_left);
+        if (n > 0) { lotIds.push(l.id); lotDeds.push(n); need = r3(need - n); it.lotId ??= l.id; }
+      }
+    }
+    if (lotIds.length) {
+      await db.run('UPDATE product_lots pl SET qty_left = pl.qty_left - u.ded FROM unnest(?::int[], ?::numeric[]) AS u(id, ded) WHERE pl.id = u.id', lotIds, lotDeds);
+    }
+  }
+  await db.run('UPDATE products p SET stock = u.bal, updated_at = now() FROM unnest(?::int[], ?::numeric[]) AS u(id, bal) WHERE p.id = u.id',
+    items.map(i => i.pid), items.map(i => i.balance));
+  await db.run(`INSERT INTO stock_moves (product_id, delta, balance_after, reason, order_id, stock_in_id, lot_id, unit_cost, note, user_id)
+                SELECT u.pid, u.delta, u.bal, ?, ?, NULL, u.lot_id, u.cost, '', ?
+                FROM unnest(?::int[], ?::numeric[], ?::numeric[], ?::int[], ?::bigint[]) AS u(pid, delta, bal, lot_id, cost)`,
+    reason, orderId, userId,
+    items.map(i => i.pid), items.map(i => i.delta), items.map(i => i.balance), items.map(i => i.lotId), items.map(i => i.cost));
 }
 
 // ---------- đơn hàng ----------
@@ -114,7 +151,7 @@ export function setupAuth(app, { cookie, roles, rememberDays, home, wrongAppMess
     req.sid = sid;
     if (['/api/auth/login', '/api/auth/logout', '/sso'].includes(req.path) || req.path.startsWith('/api/public/') || req.path.startsWith('/internal/')) return;
     const scVal = scRe.exec(rawCk)?.[1] || '';
-    const forceDb = req.path === '/api/auth/me' || req.path === '/api/auth/password';
+    const forceDb = req.path === '/api/auth/me' || req.path === '/api/auth/session' || req.path === '/api/auth/password';
     if (!forceDb && sessionSecret && scVal) {
       const cached = await verifySession(sessionSecret, scScope, sid, scVal);
       if (cached && roles.includes(cached.role)) { req.user = cached; return; }
@@ -168,6 +205,9 @@ export function setupAuth(app, { cookie, roles, rememberDays, home, wrongAppMess
   });
 
   app.get('/api/auth/me', need(), (req, res) => res.json({ user: req.user, home: home(req.user.role) }));
+  app.get('/api/auth/session', (req, res) => req.user
+    ? res.json({ authenticated: true, user: req.user, home: home(req.user.role) })
+    : res.json({ authenticated: false, user: null }));
 
   app.post('/api/auth/password', need(), async (req, res) => {
     const { db } = req, b = req.body ?? {};
