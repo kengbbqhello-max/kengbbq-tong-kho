@@ -287,7 +287,38 @@ $('#diffs').onclick = safe(async e => {
 });
 load(); loadDiffs(); setInterval(() => { if (!document.hidden && !$('#dlg').open) { load(); loadDiffs(); } }, 20000);
 
-enableBulkDelete({ tbody: '#list', idOf: tr => tr.dataset.id, nameOf: tr => tr.cells[1]?.innerText, endpoint: '/api/orders/delete', noun: 'đơn hàng', me, onDone: load,
+// Thao tác hàng loạt trên các đơn đã chọn. skip(o): null = làm; '' = không thuộc diện (chỉ đếm); chuỗi = lý do cần báo.
+const bulkAction = ({ label, verb, note, skip, path, body }) => ({ label, run: async (ids, progress) => {
+  if (!confirm(`${verb} ${ids.length} đơn đã chọn?\n\n${note}`)) return [];
+  const done = [], failed = []; let other = 0;
+  for (const [n, id] of [...ids].sort((a, b) => a - b).entries()) { // đơn đặt trước được xử lý trước (trừ kho theo thứ tự)
+    progress(`Đang xử lý ${n + 1}/${ids.length}…`);
+    let code = '#' + id;
+    try {
+      const o = await api('/api/orders/' + id); code = o.code;
+      const why = skip(o);
+      if (why === '') other++;
+      else if (why) failed.push(code + ': ' + why);
+      else { await api(`/api/orders/${id}/${path}`, { method: 'POST', body }); done.push(id); }
+    } catch (e) { failed.push(code + ': ' + e.message); }
+  }
+  load();
+  const sum = `${verb}: xong ${done.length} đơn.` + (other ? ` Bỏ qua ${other} đơn không phù hợp.` : '');
+  if (failed.length) alert(`${sum}\nChưa làm được ${failed.length} đơn:\n\n${failed.join('\n')}`); else toast(sum);
+  return done;
+} });
+const BULK = [
+  bulkAction({ label: '✔ Xác nhận đơn', verb: 'Xác nhận', path: 'status', body: { status: 'da_xac_nhan' },
+    note: 'Chỉ đơn "Chờ xác nhận" được xử lý: giữ đúng số lượng khách đặt, trừ kho, ghi chưa thanh toán.',
+    skip: o => o.status !== 'cho_xac_nhan' ? '' : o.items.some(i => i.market_price) ? 'có hàng thời giá, mở đơn để nhập giá' : null }),
+  bulkAction({ label: '🚚 Đã giao', verb: 'Đánh dấu đã giao', path: 'status', body: { status: 'da_giao' },
+    note: 'Chỉ đơn "Đã xác nhận" hoặc "Đang giao" được xử lý. Thanh toán giữ nguyên.',
+    skip: o => ['da_xac_nhan', 'dang_giao'].includes(o.status) ? null : '' }),
+  bulkAction({ label: '💵 Đã thanh toán', verb: 'Ghi đã thanh toán', path: 'pay', body: { note: 'Thu hàng loạt' },
+    note: 'Ghi phiếu thu đủ số tiền còn nợ của từng đơn đã xác nhận. Hãy chắc chắn đã nhận tiền.',
+    skip: o => noDebt(o.status) || o.paid >= o.total ? '' : null }),
+];
+enableBulkDelete({ extra: BULK, tbody: '#list', idOf: tr => tr.dataset.id, nameOf: tr => tr.cells[1]?.innerText, endpoint: '/api/orders/delete', noun: 'đơn hàng', me, onDone: load,
   hint: 'Đơn đã bán / đã giao sẽ được HOÀN LẠI tồn kho, và bị bỏ khỏi doanh thu, công nợ, thanh toán.' });
 </script>
 </body>

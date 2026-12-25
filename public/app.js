@@ -441,7 +441,7 @@ function wrapScanButton(input) {
 // ---------- xóa từng cái / hàng loạt (chỉ admin) ----------
 // Gắn ô tích chọn + nút 🗑 vào đầu mỗi dòng của bảng, thanh "Xóa đã chọn", và hộp xác nhận.
 // idOf(tr): lấy id của dòng (null = dòng tiêu đề nhóm / dòng trống, bỏ qua). Giữ ô đã tích khi trang tự làm mới danh sách.
-export function enableBulkDelete({ tbody, idOf, nameOf, endpoint, noun, hint = '', me, onDone }) {
+export function enableBulkDelete({ tbody, idOf, nameOf, endpoint, noun, hint = '', me, onDone, extra = [] }) { // extra: [{label, run(ids)}] thêm nút hàng loạt; run trả về các id đã xong
   if (!['admin', 'kho'].includes(me?.role)) return;
   const body = $(tbody), table = body.closest('table'), selected = new Set();
   const nm = tr => String((nameOf ? nameOf(tr) : tr.cells[1]?.innerText.split('\n')[0]) ?? '').trim();
@@ -450,6 +450,16 @@ export function enableBulkDelete({ tbody, idOf, nameOf, endpoint, noun, hint = '
   bar.className = 'bulk-bar'; bar.hidden = true;
   bar.innerHTML = '<b data-count></b><button type="button" class="sm danger" data-bulk>🗑 Xóa đã chọn</button><button type="button" class="sm" data-clear>Bỏ chọn</button>';
   (table.closest('div[style*="overflow"]') || table).before(bar);
+  for (const { label, run } of extra) {
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'sm primary'; x.textContent = label; x.dataset.x = '';
+    x.onclick = safe(async () => {
+      const all = bar.querySelectorAll('button'); all.forEach(b => (b.disabled = true)); // đang chạy thì khóa cả thanh
+      try { for (const id of await run([...selected], t => (x.textContent = t))) { selected.delete(id); const cb = body.querySelector(`tr[data-sel="${id}"] td.sel input`); if (cb) cb.checked = false; } }
+      finally { all.forEach(b => (b.disabled = false)); x.textContent = label; refresh(); }
+    });
+    bar.querySelector('[data-bulk]').before(x);
+  }
 
   const refresh = () => {
     bar.hidden = !selected.size; bar.querySelector('[data-count]').textContent = `Đã chọn ${selected.size} ${noun}`;
